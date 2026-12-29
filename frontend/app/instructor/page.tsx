@@ -6,7 +6,6 @@ import {
   Activity,
   ArrowRight,
   BookOpen,
-  FileQuestion,
   GraduationCap,
   Plus,
   TrendingUp,

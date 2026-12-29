@@ -170,7 +170,7 @@ export function DashboardShell({
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex">
+    <div className="min-h-screen bg-[#F7F8FA] dark:bg-slate-950 flex">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:fixed lg:inset-y-0 lg:flex lg:w-64 lg:flex-col border-r border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-900">
         {SidebarContent}

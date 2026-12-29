@@ -23,12 +23,8 @@ export default function ProfilePage() {
   const [usage, setUsage] = useState<AIUsageSummary | null>(null);
 
   useEffect(() => {
-    if (user) {
-      setFullName(user.full_name);
-      setBio(user.bio || "");
-    }
     analyticsService.aiUsage().then(setUsage).catch(() => {});
-  }, [user]);
+  }, []);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();

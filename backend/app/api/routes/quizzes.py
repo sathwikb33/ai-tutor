@@ -25,7 +25,9 @@ from app.schemas.quiz import (
     QuizOut,
     QuizQuestionInstructorOut,
     QuizQuestionStudentOut,
+    QuizQuestionUpdateRequest,
     QuizSubmitRequest,
+    QuizUpdateRequest,
 )
 from app.services.course_service import log_activity
 from app.services.quiz_service import create_ai_quiz, grade_quiz_attempt, serialize_quiz_summary
@@ -308,6 +310,86 @@ def get_attempt_result(attempt_id: str, current_user: dict = Depends(get_current
         percentage=float(attempt["percentage"]),
         submitted_at=attempt["submitted_at"],
         results=results,
+    )
+
+
+@router.put("/{quiz_id}", response_model=QuizDetailInstructorOut)
+def update_quiz(
+    quiz_id: str,
+    payload: QuizUpdateRequest,
+    current_user: dict = Depends(require_instructor),
+    sb: Client = Depends(get_db),
+):
+    quiz = first_or_none(sb.table("quizzes").select("*").eq("id", quiz_id).execute())
+    if not quiz:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Quiz not found")
+    course = get_course_or_404(sb, quiz["course_id"])
+    assert_instructor_owns_course(course, current_user)
+
+    updates: dict = {}
+    for field in ("title", "description", "topic", "difficulty"):
+        val = getattr(payload, field)
+        if val is not None:
+            updates[field] = val.strip() if isinstance(val, str) else val
+    if updates:
+        quiz = first_or_none(sb.table("quizzes").update(updates).eq("id", quiz_id).execute()) or quiz
+    return _build_instructor_quiz_detail(sb, quiz)
+
+
+@router.put("/{quiz_id}/questions/{question_id}", response_model=QuizQuestionInstructorOut)
+def update_quiz_question(
+    quiz_id: str,
+    question_id: str,
+    payload: QuizQuestionUpdateRequest,
+    current_user: dict = Depends(require_instructor),
+    sb: Client = Depends(get_db),
+):
+    quiz = first_or_none(sb.table("quizzes").select("*").eq("id", quiz_id).execute())
+    if not quiz:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Quiz not found")
+    course = get_course_or_404(sb, quiz["course_id"])
+    assert_instructor_owns_course(course, current_user)
+
+    q_row = first_or_none(
+        sb.table("quiz_questions").select("*").eq("id", question_id).eq("quiz_id", quiz_id).execute()
+    )
+    if not q_row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question not found")
+
+    updates: dict = {}
+    if payload.question_text is not None:
+        updates["question_text"] = payload.question_text.strip()
+    if payload.options is not None:
+        cleaned = [o.strip() for o in payload.options if o.strip()]
+        if len(cleaned) != 4:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Exactly 4 non-empty options are required")
+        updates["options"] = cleaned
+    if payload.correct_answer is not None:
+        updates["correct_answer"] = payload.correct_answer.strip()
+    if payload.explanation is not None:
+        updates["explanation"] = payload.explanation.strip()
+    if payload.topic is not None:
+        updates["topic"] = payload.topic.strip()
+    if payload.difficulty is not None:
+        updates["difficulty"] = payload.difficulty
+
+    final_opts = updates.get("options", q_row["options"] if isinstance(q_row["options"], list) else [])
+    final_ans = updates.get("correct_answer", q_row["correct_answer"])
+    if final_ans not in final_opts:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="correct_answer must match one of the 4 options")
+
+    if updates:
+        q_row = first_or_none(sb.table("quiz_questions").update(updates).eq("id", question_id).execute()) or q_row
+
+    return QuizQuestionInstructorOut(
+        id=q_row["id"],
+        question_text=q_row["question_text"],
+        options=q_row["options"] if isinstance(q_row["options"], list) else [],
+        topic=q_row.get("topic", "General"),
+        difficulty=q_row.get("difficulty", "Medium"),
+        order_index=int(q_row.get("order_index", 0)),
+        correct_answer=q_row["correct_answer"],
+        explanation=q_row.get("explanation", ""),
     )
 
 

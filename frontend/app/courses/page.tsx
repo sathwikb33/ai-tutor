@@ -24,9 +24,9 @@ export default function CourseCatalogPage() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(null);
     const timer = setTimeout(() => {
+      setLoading(true);
+      setError(null);
       courseService
         .browseCatalog({
           search: search.trim() || undefined,

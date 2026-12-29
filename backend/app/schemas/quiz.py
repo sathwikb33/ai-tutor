@@ -71,6 +71,22 @@ class QuizSubmitRequest(BaseModel):
     answers: list[QuizAnswerSubmit] = Field(default_factory=list)
 
 
+class QuizUpdateRequest(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=2, max_length=255)
+    description: Optional[str] = Field(default=None, max_length=1000)
+    topic: Optional[str] = Field(default=None, max_length=120)
+    difficulty: Optional[QuizDifficulty] = None
+
+
+class QuizQuestionUpdateRequest(BaseModel):
+    question_text: Optional[str] = Field(default=None, min_length=3)
+    options: Optional[list[str]] = Field(default=None, min_length=4, max_length=4)
+    correct_answer: Optional[str] = None
+    explanation: Optional[str] = None
+    topic: Optional[str] = Field(default=None, max_length=120)
+    difficulty: Optional[QuizDifficulty] = None
+
+
 class QuizAnswerResultOut(BaseModel):
     question_id: str
     question_text: str

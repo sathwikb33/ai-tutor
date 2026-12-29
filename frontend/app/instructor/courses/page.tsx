@@ -6,10 +6,12 @@ import { toast } from "sonner";
 import { BookOpen, Eye, EyeOff, Plus, Settings, Trash2, Users } from "lucide-react";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import {
+  AlertBanner,
   Badge,
   Button,
   Card,
   CardContent,
+  ConfirmDialog,
   EmptyState,
   Input,
   Label,
@@ -26,8 +28,10 @@ import { resolveMediaUrl } from "@/lib/utils";
 export default function InstructorCoursesPage() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Course | null>(null);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -36,16 +40,32 @@ export default function InstructorCoursesPage() {
   const [isPublished, setIsPublished] = useState(false);
 
   const load = () => {
-    setLoading(true);
     courseService
       .listInstructorCourses()
-      .then(setCourses)
-      .catch((err) => toast.error(getErrorMessage(err)))
+      .then((list) => {
+        setCourses(list);
+        setError(null);
+      })
+      .catch((err) => setError(getErrorMessage(err)))
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
-    load();
+    let active = true;
+    courseService
+      .listInstructorCourses()
+      .then((list) => {
+        if (active) setCourses(list);
+      })
+      .catch((err) => {
+        if (active) setError(getErrorMessage(err));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -53,7 +73,7 @@ export default function InstructorCoursesPage() {
     setCreating(true);
     try {
       await courseService.createCourse({ title, description, category, difficulty, is_published: isPublished });
-      toast.success("Course created!");
+      toast.success("Course created");
       setCreateOpen(false);
       setTitle("");
       setDescription("");
@@ -75,11 +95,12 @@ export default function InstructorCoursesPage() {
     }
   };
 
-  const handleDelete = async (course: Course) => {
-    if (!confirm(`Delete "${course.title}"? This removes all modules, lessons, and documents.`)) return;
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
     try {
-      await courseService.deleteCourse(course.id);
+      await courseService.deleteCourse(deleteTarget.id);
       toast.success("Course deleted");
+      setDeleteTarget(null);
       load();
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -99,6 +120,8 @@ export default function InstructorCoursesPage() {
           </Button>
         </div>
 
+        {error && <AlertBanner variant="error" message={error} />}
+
         {loading ? (
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((i) => <Skeleton key={i} className="h-64 w-full" />)}
@@ -114,7 +137,7 @@ export default function InstructorCoursesPage() {
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {courses.map((course) => (
               <Card key={course.id} className="overflow-hidden flex flex-col">
-                <div className="h-36 bg-gradient-to-br from-indigo-600 to-blue-600 relative flex items-center justify-center">
+                <div className="h-36 bg-gradient-to-br from-indigo-600 via-violet-600 to-cyan-600 relative flex items-center justify-center">
                   {course.thumbnail_url ? (
                     <img src={resolveMediaUrl(course.thumbnail_url)} alt={course.title} className="h-full w-full object-cover" />
                   ) : (
@@ -123,7 +146,7 @@ export default function InstructorCoursesPage() {
                   <Badge variant={course.is_published ? "success" : "warning"} className="absolute top-3 left-3">
                     {course.is_published ? "Published" : "Draft"}
                   </Badge>
-                  <Badge className="absolute top-3 right-3 bg-white/90 text-slate-800">{course.difficulty}</Badge>
+                  <Badge className="absolute top-3 right-3 bg-white/95 text-slate-800">{course.difficulty}</Badge>
                 </div>
                 <CardContent className="p-5 flex-1 flex flex-col gap-2">
                   <span className="text-xs font-medium text-indigo-600 dark:text-indigo-400">{course.category}</span>
@@ -138,10 +161,10 @@ export default function InstructorCoursesPage() {
                     <Link href={`/instructor/courses/${course.id}`} className="flex-1">
                       <Button size="sm" className="w-full"><Settings className="h-3.5 w-3.5" /> Manage</Button>
                     </Link>
-                    <Button variant="outline" size="sm" onClick={() => handleTogglePublish(course)} title={course.is_published ? "Unpublish" : "Publish"}>
+                    <Button variant="outline" size="sm" aria-label={course.is_published ? "Unpublish" : "Publish"} onClick={() => handleTogglePublish(course)}>
                       {course.is_published ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                     </Button>
-                    <Button variant="ghost" size="sm" className="text-rose-600" onClick={() => handleDelete(course)} title="Delete">
+                    <Button variant="ghost" size="sm" aria-label="Delete course" className="text-rose-600" onClick={() => setDeleteTarget(course)}>
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </div>
@@ -186,6 +209,15 @@ export default function InstructorCoursesPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        title={`Delete "${deleteTarget?.title}"?`}
+        description="This permanently removes the course, its modules, lessons, documents, and quizzes."
+        confirmLabel="Delete Course"
+      />
     </DashboardShell>
   );
 }

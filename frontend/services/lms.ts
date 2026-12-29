@@ -141,6 +141,7 @@ export const documentService = {
     moduleId?: string;
     lessonId?: string;
     resourceKind?: "material" | "transcript";
+    onProgress?: (percent: number) => void;
   }) => {
     const fd = new FormData();
     fd.append("course_id", payload.courseId);
@@ -150,6 +151,11 @@ export const documentService = {
     fd.append("resource_kind", payload.resourceKind || "material");
     return api.post<DocumentItem>("/documents/upload", fd, {
       headers: { "Content-Type": "multipart/form-data" },
+      onUploadProgress: (evt) => {
+        if (payload.onProgress && evt.total) {
+          payload.onProgress(Math.round((evt.loaded * 100) / evt.total));
+        }
+      },
     }).then((r) => r.data);
   },
   listByCourse: (courseId: string) => api.get<DocumentItem[]>(`/documents/course/${courseId}`).then((r) => r.data),
@@ -196,6 +202,22 @@ export const quizService = {
   getAttempt: (attemptId: string) => api.get<QuizAttemptResult>(`/quizzes/attempts/${attemptId}`).then((r) => r.data),
   myHistory: (courseId?: string) =>
     api.get<QuizAttemptSummary[]>("/quizzes/mine/history", { params: courseId ? { course_id: courseId } : {} }).then((r) => r.data),
+  update: (
+    quizId: string,
+    payload: Partial<{ title: string; description: string; topic: string; difficulty: QuizDifficulty }>
+  ) => api.put<Quiz>(`/quizzes/${quizId}`, payload).then((r) => r.data),
+  updateQuestion: (
+    quizId: string,
+    questionId: string,
+    payload: Partial<{
+      question_text: string;
+      options: string[];
+      correct_answer: string;
+      explanation: string;
+      topic: string;
+      difficulty: QuizDifficulty;
+    }>
+  ) => api.put(`/quizzes/${quizId}/questions/${questionId}`, payload).then((r) => r.data),
   delete: (quizId: string) => api.delete(`/quizzes/${quizId}`).then((r) => r.data),
 };
 
